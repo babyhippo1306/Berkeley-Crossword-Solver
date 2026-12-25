@@ -1,16 +1,32 @@
+import os
 import sys
+
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+
+import torch
 from transformers import AutoModel, GPT2LMHeadModel, GPT2Tokenizer
 tokenizer = GPT2Tokenizer.from_pretrained("gpt2")
 tokenizer.padding_side = "left"
 tokenizer.pad_token = tokenizer.eos_token
 model = None
+model_device = None
+
+def get_torch_device():
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
 
 def setup_gpt2(checkpoint):
-    global model
+    global model, model_device
+    model_device = get_torch_device()
     model = GPT2LMHeadModel.from_pretrained(checkpoint, pad_token_id=tokenizer.eos_token_id)
     model.config.pad_token_id = model.config.eos_token_id
     model.eval()
-    model.cuda()
+    model.to(model_device)
 
 def segment_fill(texts, checkpoint):
     assert isinstance(texts, list)
@@ -22,7 +38,7 @@ def segment_fill(texts, checkpoint):
         max_len = max(len(text), max_len)
 
     inputs = tokenizer([s + '\t' for s in texts], return_tensors="pt", padding=True)
-    batch_output = model.generate(input_ids=inputs["input_ids"].cuda(), attention_mask=inputs["attention_mask"].cuda(), max_length=max_len * 2 + 7)
+    batch_output = model.generate(input_ids=inputs["input_ids"].to(model_device), attention_mask=inputs["attention_mask"].to(model_device), max_length=max_len * 2 + 7)
     batch_out_sentence = tokenizer.batch_decode(batch_output, skip_special_tokens=True)
     batch_out_sentence = [b.split('\t')[1] for b in batch_out_sentence]
     results = []
@@ -53,7 +69,7 @@ def segment_fill(texts, checkpoint):
         if result is None:
             # print('going to beam search for', texts[index])
             input_ids = tokenizer.encode(texts[index] + '\t', return_tensors='pt')
-            beam_output = model.generate(input_ids.cuda(), max_length=len(texts[index]) * 2 + 7, num_beams=5, early_stopping=True, num_return_sequences=5)
+            beam_output = model.generate(input_ids.to(model_device), max_length=len(texts[index]) * 2 + 7, num_beams=5, early_stopping=True, num_return_sequences=5)
             candidates = [tokenizer.decode(beam_out, skip_special_tokens=True).split('\t')[1] for beam_out in beam_output]
             for candidate in candidates:
                 chars_found = 0

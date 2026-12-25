@@ -2,4 +2,5 @@ data/
 checkpoints/
 logs/
 __pycache__/
+.venv/
 demo/*.json

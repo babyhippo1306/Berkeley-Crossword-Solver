@@ -10,6 +10,10 @@ import re
 import math
 import collections
 
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+
 import numpy as np
 import unicodedata
 import torch
@@ -30,6 +34,13 @@ from segment_fill import segment_fill
 SEGMENTER_CACHE = {}
 RERANKER_CACHE = {}
 
+def get_torch_device(process_id=0):
+    if torch.cuda.is_available():
+        return torch.device("cuda:" + str(process_id % torch.cuda.device_count()))
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
 def setup_closedbook(process_id):
     dpr = DPRForCrossword(
         "checkpoints/biencoder/dpr_biencoder.bin",
@@ -43,7 +54,7 @@ def setup_closedbook(process_id):
 def setup_t5_reranker(process_id):
     tokenizer = AutoTokenizer.from_pretrained('google/byt5-small')
     model = T5ForConditionalGeneration.from_pretrained('checkpoints/byt5_reranker/')
-    model.eval().to('cuda:'+str(process_id % torch.cuda.device_count()))
+    model.eval().to(get_torch_device(process_id))
     return model, tokenizer
 
 def t5_reranker_score_with_clue(model, tokenizer, clues, possibly_ungrammatical_fills):
@@ -282,9 +293,10 @@ class DPRForCrossword(object):
         args.ctx_file = ctx_file
         args.encoded_ctx_file = encoded_ctx_file
         args.batch_size = batch_size
-        self.device = torch.device("cuda:"+str(process_id%torch.cuda.device_count()))
-
+        args.no_cuda = not torch.cuda.is_available()
         setup_args_gpu(args)
+        self.device = get_torch_device(process_id)
+        args.device = self.device
         print_args(args)
 
         saved_state = load_states_from_checkpoint(args.model_file)
