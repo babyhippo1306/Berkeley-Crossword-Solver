@@ -43,9 +43,9 @@ def get_torch_device(process_id=0):
 
 def setup_closedbook(process_id):
     dpr = DPRForCrossword(
-        "checkpoints/biencoder/dpr_biencoder.bin",
-        "checkpoints/biencoder/wordlist.tsv",
-        "checkpoints/biencoder/embeddings/embeddings.json_*",
+        os.getenv("BCS_DPR_MODEL_FILE", "checkpoints/biencoder/dpr_biencoder.bin"),
+        os.getenv("BCS_DPR_WORDLIST_FILE", "checkpoints/biencoder/wordlist.tsv"),
+        os.getenv("BCS_DPR_EMBEDDINGS", "checkpoints/biencoder/embeddings/embeddings.json_*"),
         retrievalmodel=False,
         process_id=process_id
     )
@@ -301,6 +301,13 @@ class DPRForCrossword(object):
 
         saved_state = load_states_from_checkpoint(args.model_file)
         set_encoder_params_from_state(saved_state.encoder_params, args)
+
+        modernbert_model = os.getenv("BCS_DPR_ENCODER_MODEL")
+        if modernbert_model:
+            args.encoder_model_type = modernbert_model
+            args.pretrained_model_cfg = os.getenv(
+                "BCS_DPR_PRETRAINED_MODEL", "answerdotai/ModernBERT-base"
+            )
 
         tensorizer, encoder, _ = init_biencoder_components(args.encoder_model_type, args, inference_only=True)
 
