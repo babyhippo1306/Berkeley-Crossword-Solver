@@ -1,6 +1,6 @@
 [submodule "DPR"]
 	path = DPR
-	url = https://github.com/albertkx/DPR
+	url = https://github.com/babyhippo1306/DPR
 [submodule "DrQA"]
 	path = DrQA
 	url = https://github.com/albertkx/DrQA
